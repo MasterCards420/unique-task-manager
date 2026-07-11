@@ -24,40 +24,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  const fetchProfile = async (userId: string) => {
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .single()
-    setProfile(data)
-  }
-
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-      setUser(session?.user ?? null)
-      if (session?.user) {
-        fetchProfile(session.user.id)
-      }
-      setIsLoading(false)
-    })
-
+    // No supabase calls inside this callback — supabase-js holds an internal
+    // auth lock while it runs, and a nested call deadlocks the app on load.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
+      (_event, session) => {
         setSession(session)
         setUser(session?.user ?? null)
-        if (session?.user) {
-          await fetchProfile(session.user.id)
-        } else {
-          setProfile(null)
-        }
+        if (!session?.user) setProfile(null)
         setIsLoading(false)
       }
     )
-
     return () => subscription.unsubscribe()
   }, [])
+
+  // Profile loads outside the auth callback, keyed on the signed-in user.
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single()
+      .then(({ data }) => {
+        if (!cancelled) setProfile(data)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // While pending approval, listen for the admin flipping is_active — unlock live.
   useEffect(() => {

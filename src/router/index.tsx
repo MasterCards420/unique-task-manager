@@ -11,9 +11,11 @@ import SettingsPage from '@/pages/SettingsPage'
 import type { ReactNode } from 'react'
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { user, isLoading } = useAuth()
+  const { user, profile, isLoading } = useAuth()
 
-  if (isLoading) {
+  // Auth still resolving, or signed in but the profile row hasn't arrived yet
+  // (it loads right after the auth callback) — hold the spinner, no empty flash.
+  if (isLoading || (user && !profile)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background" dir="rtl">
         <div className="text-center">

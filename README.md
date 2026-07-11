@@ -17,14 +17,12 @@ npm run dev          # http://localhost:5173
 `.env` (מחויב, קיים בריפו-מקומי): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
 `.env.local` (לא בגיט): סיסמת DB, service key, סיסמת האדמין הראשונית.
 
-## דיפלוי (Vercel — פקודה אחת)
-```bash
-vercel link --yes --project unique-tasks
-printf 'https://nsdobvywkmlxeneuqyjb.supabase.co' | vercel env add VITE_SUPABASE_URL production
-printf '<ANON_KEY מתוך .env>' | vercel env add VITE_SUPABASE_ANON_KEY production
-vercel deploy --prod --yes
-```
-זו SPA סטטית — `vercel.json` כבר מגדיר rewrites. אין צורך בשום דבר נוסף.
+## פרודקשן
+- **כתובת לצוות: https://unique-tasks-two.vercel.app**
+- פרויקט Vercel: `unique-tasks` (חשבון nadavbaron23-1247) · ריפו: `github.com/Uniquemarketing420/unique-task-manager`.
+- **דיפלוי מחדש** (אחרי שינויים): `vercel deploy --prod --yes` מתוך הריפו.
+- **דיפלוי אוטומטי מ-GitHub** (אופציונלי): החיבור נכשל מה-CLI כי ל-GitHub app של Vercel אין גישה ל-Uniquemarketing420 — מתקנים פעם אחת בדשבורד: ‏Vercel ← Project Settings ← Git ← Connect ואישור הרשאה ל-Uniquemarketing420. מאז — כל push ל-main נפרס לבד.
+- ⚠️ הריפו ב-GitHub **ציבורי**. אין בו סודות (רק ה-anon key שממילא ציבורי ב-client), אבל לכלי פנימי מומלץ להפוך ל-private: ‏GitHub ← Settings ← Danger Zone ← Change visibility.
 
 ## צירוף חבר צוות
 1. שולחים לו את כתובת המערכת.
