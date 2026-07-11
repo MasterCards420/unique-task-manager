@@ -1,13 +1,13 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap');
+@import "@fontsource-variable/heebo";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: 'Rubik', sans-serif;
-  --font-sans: 'Rubik', sans-serif;
+  --font-heading: 'Heebo Variable', 'Rubik', sans-serif;
+  --font-sans: 'Heebo Variable', 'Rubik', sans-serif;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -62,8 +62,8 @@
 
 :root {
   --radius: 0.5rem;
-  --background: #f6f7fb;
-  --foreground: #323338;
+  --background: #faf9f6;
+  --foreground: #24303e;
   --card: #ffffff;
   --card-foreground: #323338;
   --popover: #ffffff;
@@ -97,8 +97,24 @@
 
 body {
   margin: 0;
-  font-family: 'Rubik', sans-serif;
+  font-family: 'Heebo Variable', 'Rubik', sans-serif;
   direction: rtl;
+}
+
+/* Status-pill press feedback + done celebration */
+.pill-press:active { transform: scale(0.96); }
+@keyframes done-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.done-pop { animation: done-pop 0.35s ease-out; }
+
+/* Drag ghost */
+.drag-overlay {
+  box-shadow: 0 12px 32px rgba(22, 40, 63, 0.22);
+  opacity: 0.96;
+  rotate: 0.5deg;
 }
 
 #root {

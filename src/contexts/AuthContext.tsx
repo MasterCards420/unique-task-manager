@@ -9,7 +9,10 @@ interface AuthContextType {
   session: Session | null
   isLoading: boolean
   isAdmin: boolean
+  /** Signed in but awaiting admin approval (profiles.is_active = false). */
+  isPending: boolean
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>
   signOut: () => Promise<void>
 }
 
@@ -56,8 +59,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe()
   }, [])
 
+  // While pending approval, listen for the admin flipping is_active — unlock live.
+  useEffect(() => {
+    if (!user || !profile || profile.is_active) return
+    const channel = supabase
+      .channel(`profile:${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` },
+        (payload) => setProfile(payload.new as Profile)
+      )
+      .subscribe()
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [user, profile])
+
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
+    return { error: error as Error | null }
+  }
+
+  const signUp = async (email: string, password: string, fullName: string) => {
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } },
+    })
     return { error: error as Error | null }
   }
 
@@ -73,8 +101,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         session,
         isLoading,
-        isAdmin: profile?.role === 'admin',
+        isAdmin: profile?.role === 'admin' && profile.is_active,
+        isPending: !!user && !!profile && !profile.is_active,
         signIn,
+        signUp,
         signOut,
       }}
     >

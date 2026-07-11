@@ -16,10 +16,10 @@ import type { Client } from '@/types'
 
 const clientSchema = z.object({
   name: z.string().min(1, 'שם הלקוח הוא שדה חובה'),
-  contact_name: z.string().optional().default(''),
-  contact_email: z.string().email('אימייל לא תקין').optional().or(z.literal('')).default(''),
-  contact_phone: z.string().optional().default(''),
-  notes: z.string().optional().default(''),
+  contact_name: z.string(),
+  contact_email: z.string().email('אימייל לא תקין').or(z.literal('')),
+  contact_phone: z.string(),
+  notes: z.string(),
 })
 
 type ClientFormData = z.infer<typeof clientSchema>

@@ -1,62 +1,53 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/contexts/AuthContext'
 import type { Client } from '@/types'
 
-export function useClients(includeInactive = false) {
+export function useClients() {
+  const { profile } = useAuth()
   return useQuery({
-    queryKey: ['clients', { includeInactive }],
+    queryKey: ['clients'],
     queryFn: async () => {
-      let query = supabase
-        .from('clients')
-        .select('*')
-        .order('name')
-
-      if (!includeInactive) {
-        query = query.eq('is_active', true)
-      }
-
-      const { data, error } = await query
+      const { data, error } = await supabase.from('clients').select('*').order('name')
       if (error) throw error
       return data as Client[]
     },
+    enabled: !!profile?.is_active,
+    staleTime: 1000 * 60 * 5,
   })
 }
 
-export function useCreateClient() {
-  const queryClient = useQueryClient()
+export function useClientMutations() {
+  const qc = useQueryClient()
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['clients'] })
+    qc.invalidateQueries({ queryKey: ['board'] })
+  }
 
-  return useMutation({
-    mutationFn: async (client: Omit<Client, 'id' | 'created_at' | 'updated_at'>) => {
-      const { data, error } = await supabase
-        .from('clients')
-        .insert(client)
-        .select()
-        .single()
+  const create = useMutation({
+    mutationFn: async (values: Partial<Client> & { name: string }) => {
+      const { data, error } = await supabase.from('clients').insert(values).select().single()
       if (error) throw error
       return data as Client
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] })
-    },
+    onSuccess: invalidate,
   })
-}
 
-export function useUpdateClient() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: async ({ id, ...updates }: Partial<Client> & { id: string }) => {
-      const { data, error } = await supabase
-        .from('clients')
-        .update(updates)
-        .eq('id', id)
-        .select()
-        .single()
+  const update = useMutation({
+    mutationFn: async ({ id, ...values }: Partial<Client> & { id: string }) => {
+      const { error } = await supabase.from('clients').update(values).eq('id', id)
       if (error) throw error
-      return data as Client
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] })
-    },
+    onSuccess: invalidate,
   })
+
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('clients').delete().eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: invalidate,
+  })
+
+  return { create, update, remove }
 }

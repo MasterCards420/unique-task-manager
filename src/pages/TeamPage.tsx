@@ -1,263 +1,171 @@
-import { useState, useMemo } from 'react'
-import { Plus, Search, Users, MoreHorizontal, Shield, User } from 'lucide-react'
-import { useTeam, useCreateMember, useUpdateMember } from '@/hooks/useTeam'
+import { useState } from 'react'
+import { BellRing, Check, Shield, Users } from 'lucide-react'
+import { format, parseISO } from 'date-fns'
+import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { useTeam, useUpdateMember } from '@/hooks/useTeam'
+import UserAvatar from '@/components/common/UserAvatar'
 import { Badge } from '@/components/ui/badge'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Skeleton } from '@/components/ui/skeleton'
-import { toast } from 'sonner'
-import MemberFormDialog from '@/components/team/MemberFormDialog'
-import type { Profile } from '@/types'
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import type { Profile, UserRole } from '@/types'
 
 export default function TeamPage() {
-  const { isAdmin } = useAuth()
-  const { data: members, isLoading } = useTeam(isAdmin)
-  const createMember = useCreateMember()
+  const { isAdmin, user } = useAuth()
+  const { data: members, isLoading } = useTeam()
   const updateMember = useUpdateMember()
+  const [busy, setBusy] = useState<string | null>(null)
 
-  const [search, setSearch] = useState('')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingMember, setEditingMember] = useState<Profile | null>(null)
+  const pending = (members ?? []).filter((m) => !m.is_active)
+  const active = (members ?? []).filter((m) => m.is_active)
 
-  const filtered = useMemo(() => {
-    if (!members) return []
-    if (!search.trim()) return members
-    const q = search.toLowerCase()
-    return members.filter(
-      (m) =>
-        m.full_name.toLowerCase().includes(q) ||
-        m.email.toLowerCase().includes(q)
-    )
-  }, [members, search])
-
-  const handleCreate = async (data: { email: string; password: string; full_name: string; role: 'admin' | 'member' }) => {
+  const approve = async (member: Profile) => {
+    setBusy(member.id)
     try {
-      await createMember.mutateAsync(data)
-      setDialogOpen(false)
-      toast.success('חבר הצוות נוסף בהצלחה')
+      await updateMember.mutateAsync({ id: member.id, is_active: true })
+      toast.success(`${member.full_name} אושר/ה — המסך שלו/ה נפתח אוטומטית`)
     } catch {
-      toast.error('שגיאה בהוספת חבר הצוות')
+      toast.error('האישור נכשל')
+    } finally {
+      setBusy(null)
     }
   }
 
-  const handleUpdate = async (data: { full_name: string; role: 'admin' | 'member' }) => {
-    if (!editingMember) return
+  const setRole = async (member: Profile, role: UserRole) => {
     try {
-      await updateMember.mutateAsync({
-        id: editingMember.id,
-        full_name: data.full_name,
-        role: data.role,
-      })
-      setEditingMember(null)
-      setDialogOpen(false)
-      toast.success('חבר הצוות עודכן בהצלחה')
+      await updateMember.mutateAsync({ id: member.id, role })
+      toast.success('התפקיד עודכן')
     } catch {
-      toast.error('שגיאה בעדכון חבר הצוות')
+      toast.error('עדכון התפקיד נכשל')
     }
   }
 
-  const handleToggleActive = async (member: Profile) => {
-    try {
-      await updateMember.mutateAsync({
-        id: member.id,
-        is_active: !member.is_active,
-      })
-      toast.success(member.is_active ? 'המשתמש הושבת' : 'המשתמש הופעל')
-    } catch {
-      toast.error('שגיאה בעדכון המשתמש')
+  const toggleActive = async (member: Profile, is_active: boolean) => {
+    if (member.id === user?.id) {
+      toast.error('אי אפשר להשבית את עצמך')
+      return
     }
-  }
-
-  const openEdit = (member: Profile) => {
-    setEditingMember(member)
-    setDialogOpen(true)
-  }
-
-  const openCreate = () => {
-    setEditingMember(null)
-    setDialogOpen(true)
-  }
-
-  const getInitials = (name: string) =>
-    name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .slice(0, 2)
-
-  if (!isAdmin) {
-    return (
-      <div className="text-center py-12">
-        <Shield className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-        <h2 className="text-xl font-semibold mb-2">אין הרשאה</h2>
-        <p className="text-muted-foreground">רק מנהלים יכולים לגשת לדף זה</p>
-      </div>
-    )
+    try {
+      await updateMember.mutateAsync({ id: member.id, is_active })
+      toast.success(is_active ? 'החשבון הופעל' : 'החשבון הושבת')
+    } catch {
+      toast.error('הפעולה נכשלה')
+    }
   }
 
   return (
-    <div>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <Users className="w-6 h-6 text-brand-primary" />
-          <h1 className="text-2xl font-bold">צוות</h1>
-          {members && (
-            <Badge variant="secondary" className="text-xs">
-              {members.filter((m) => m.is_active).length} פעילים
-            </Badge>
-          )}
+    <div className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
+      <div className="mb-6 flex items-center gap-3">
+        <Users className="h-6 w-6 text-brand-primary" />
+        <h1 className="text-2xl font-extrabold">הצוות</h1>
+        <Badge variant="secondary" className="text-xs">{active.length} פעילים</Badge>
+      </div>
+
+      {/* Pending approvals */}
+      {isAdmin && pending.length > 0 && (
+        <div className="mb-8 rounded-xl border-2 border-brand-accent/40 bg-brand-accent/5 p-5">
+          <h2 className="mb-3 flex items-center gap-2 font-bold">
+            <BellRing className="h-4 w-4 text-brand-accent-dark" />
+            ממתינים לאישור ({pending.length})
+          </h2>
+          <div className="space-y-2">
+            {pending.map((m) => (
+              <div key={m.id} className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
+                <UserAvatar user={m} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{m.full_name}</p>
+                  <p className="text-xs text-muted-foreground" dir="ltr">{m.email}</p>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  נרשם/ה {format(parseISO(m.created_at), 'd.M.yy')}
+                </span>
+                <Button size="sm" className="gap-1.5" disabled={busy === m.id} onClick={() => approve(m)}>
+                  <Check className="h-4 w-4" /> אישור
+                </Button>
+              </div>
+            ))}
+          </div>
         </div>
-        <Button
-          onClick={openCreate}
-          className="bg-brand-primary hover:bg-brand-primary-light text-white gap-2"
-        >
-          <Plus className="w-4 h-4" />
-          חבר צוות חדש
-        </Button>
+      )}
+
+      {!isAdmin && pending.length > 0 && (
+        <p className="mb-6 text-sm text-muted-foreground">
+          {pending.length} נרשמים ממתינים לאישור אדמין.
+        </p>
+      )}
+
+      {/* How to join hint */}
+      <div className="mb-6 rounded-lg bg-secondary/60 px-4 py-3 text-sm text-muted-foreground">
+        להוספת חבר צוות: שלחו לו את כתובת המערכת, הוא נרשם בעצמו (הרשמה ← שם + אימייל + סיסמה),
+        {isAdmin ? ' ואז מאשרים אותו כאן.' : ' ואדמין מאשר אותו כאן.'}
       </div>
 
-      {/* Search */}
-      <div className="relative mb-4 max-w-sm">
-        <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          placeholder="חיפוש..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pr-9"
-        />
-      </div>
-
-      {/* Table */}
-      <div className="bg-card rounded-lg border border-border overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/50">
-              <TableHead className="text-right font-semibold">שם</TableHead>
-              <TableHead className="text-right font-semibold">אימייל</TableHead>
-              <TableHead className="text-right font-semibold">תפקיד</TableHead>
-              <TableHead className="text-right font-semibold">סטטוס</TableHead>
-              <TableHead className="text-right font-semibold w-12"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-40" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-20" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-16" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-8" /></TableCell>
-                </TableRow>
-              ))
-            ) : filtered.length === 0 ? (
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <Table dir="rtl">
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                  {search ? 'לא נמצאו חברי צוות' : 'אין חברי צוות.'}
-                </TableCell>
+                <TableHead className="text-right">חבר צוות</TableHead>
+                <TableHead className="text-right">אימייל</TableHead>
+                <TableHead className="text-center">תפקיד</TableHead>
+                {isAdmin && <TableHead className="text-center">פעיל</TableHead>}
               </TableRow>
-            ) : (
-              filtered.map((member) => (
-                <TableRow key={member.id} className="hover:bg-muted/30">
+            </TableHeader>
+            <TableBody>
+              {active.map((m) => (
+                <TableRow key={m.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <Avatar className="h-8 w-8">
-                        <AvatarFallback className="bg-brand-primary text-white text-xs">
-                          {getInitials(member.full_name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="font-medium">{member.full_name}</span>
+                      <UserAvatar user={m} />
+                      <span className="font-medium">{m.full_name}</span>
+                      {m.id === user?.id && <Badge variant="secondary" className="text-[10px]">את/ה</Badge>}
                     </div>
                   </TableCell>
-                  <TableCell className="text-muted-foreground" dir="ltr">
-                    {member.email}
+                  <TableCell className="text-sm text-muted-foreground" dir="ltr">{m.email}</TableCell>
+                  <TableCell className="text-center">
+                    {isAdmin && m.id !== user?.id ? (
+                      <Select value={m.role} onValueChange={(v) => setRole(m, v as UserRole)}>
+                        <SelectTrigger className="mx-auto h-8 w-28 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="member">חבר צוות</SelectItem>
+                          <SelectItem value="admin">אדמין</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Badge variant={m.role === 'admin' ? 'default' : 'secondary'} className="gap-1 text-[11px]">
+                        {m.role === 'admin' && <Shield className="h-3 w-3" />}
+                        {m.role === 'admin' ? 'אדמין' : 'חבר צוות'}
+                      </Badge>
+                    )}
                   </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={
-                        member.role === 'admin'
-                          ? 'text-brand-accent-dark bg-amber-50 border-amber-200'
-                          : 'text-muted-foreground'
-                      }
-                    >
-                      {member.role === 'admin' ? (
-                        <span className="flex items-center gap-1">
-                          <Shield className="w-3 h-3" />
-                          מנהל
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <User className="w-3 h-3" />
-                          חבר צוות
-                        </span>
-                      )}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={member.is_active ? 'default' : 'secondary'}
-                      className={
-                        member.is_active
-                          ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
-                          : 'bg-gray-100 text-gray-500'
-                      }
-                    >
-                      {member.is_active ? 'פעיל' : 'מושבת'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu dir="rtl">
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        <DropdownMenuItem onClick={() => openEdit(member)}>
-                          עריכה
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleToggleActive(member)}>
-                          {member.is_active ? 'השבתה' : 'הפעלה'}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
+                  {isAdmin && (
+                    <TableCell className="text-center">
+                      <Switch
+                        checked={m.is_active}
+                        disabled={m.id === user?.id}
+                        onCheckedChange={(v) => toggleActive(m, v)}
+                      />
+                    </TableCell>
+                  )}
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      {/* Form Dialog */}
-      <MemberFormDialog
-        open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open)
-          if (!open) setEditingMember(null)
-        }}
-        member={editingMember}
-        onSubmit={editingMember ? handleUpdate : handleCreate}
-        isLoading={createMember.isPending || updateMember.isPending}
-      />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   )
 }

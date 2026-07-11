@@ -1,242 +1,204 @@
-import { useState, useMemo } from 'react'
-import { Plus, Search, Building2, Mail, Phone, MoreHorizontal } from 'lucide-react'
-import { useClients, useCreateClient, useUpdateClient } from '@/hooks/useClients'
+import { useMemo, useState } from 'react'
+import { Building2, Mail, MoreHorizontal, Phone, Plus, Search } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { supabase } from '@/lib/supabase'
+import { useClients, useClientMutations } from '@/hooks/useClients'
 import { useAuth } from '@/contexts/AuthContext'
+import ClientFormDialog from '@/components/clients/ClientFormDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Skeleton } from '@/components/ui/skeleton'
-import { toast } from 'sonner'
-import ClientFormDialog from '@/components/clients/ClientFormDialog'
 import type { Client } from '@/types'
 
 export default function ClientsPage() {
-  const { isAdmin } = useAuth()
-  const { data: clients, isLoading } = useClients(isAdmin)
-  const createClient = useCreateClient()
-  const updateClient = useUpdateClient()
+  const { isAdmin, profile } = useAuth()
+  const { data: clients, isLoading } = useClients()
+  const { create, update, remove } = useClientMutations()
 
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
 
+  // Open-task counts per client, for the "עומס" column.
+  const { data: taskCounts } = useQuery({
+    queryKey: ['client-task-counts'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('tasks')
+        .select('client_id')
+        .eq('is_archived', false)
+        .not('client_id', 'is', null)
+      if (error) throw error
+      const counts = new Map<string, number>()
+      for (const row of data as { client_id: string }[]) {
+        counts.set(row.client_id, (counts.get(row.client_id) ?? 0) + 1)
+      }
+      return counts
+    },
+    enabled: !!profile?.is_active,
+    staleTime: 1000 * 60,
+  })
+
   const filtered = useMemo(() => {
     if (!clients) return []
-    if (!search.trim()) return clients
-    const q = search.toLowerCase()
+    const q = search.trim()
+    if (!q) return clients
     return clients.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.contact_name?.toLowerCase().includes(q) ||
-        c.contact_email?.toLowerCase().includes(q)
+      (c) => c.name.includes(q) || c.contact_name?.includes(q) || c.contact_email?.includes(q)
     )
   }, [clients, search])
 
-  const handleCreate = async (data: Partial<Client>) => {
+  const handleSubmit = async (data: Partial<Client> & { name: string }) => {
     try {
-      await createClient.mutateAsync({
-        name: data.name!,
-        contact_name: data.contact_name || null,
-        contact_email: data.contact_email || null,
-        contact_phone: data.contact_phone || null,
-        notes: data.notes || null,
-        is_active: true,
-      })
+      if (editingClient) {
+        await update.mutateAsync({ id: editingClient.id, ...data })
+        toast.success('הלקוח עודכן')
+      } else {
+        await create.mutateAsync({ ...data, is_active: true })
+        toast.success('הלקוח נוסף')
+      }
       setDialogOpen(false)
-      toast.success('הלקוח נוסף בהצלחה')
-    } catch {
-      toast.error('שגיאה בהוספת הלקוח')
-    }
-  }
-
-  const handleUpdate = async (data: Partial<Client>) => {
-    if (!editingClient) return
-    try {
-      await updateClient.mutateAsync({ id: editingClient.id, ...data })
       setEditingClient(null)
-      setDialogOpen(false)
-      toast.success('הלקוח עודכן בהצלחה')
     } catch {
-      toast.error('שגיאה בעדכון הלקוח')
+      toast.error('הפעולה נכשלה')
     }
-  }
-
-  const handleToggleActive = async (client: Client) => {
-    try {
-      await updateClient.mutateAsync({
-        id: client.id,
-        is_active: !client.is_active,
-      })
-      toast.success(client.is_active ? 'הלקוח הושבת' : 'הלקוח הופעל')
-    } catch {
-      toast.error('שגיאה בעדכון הלקוח')
-    }
-  }
-
-  const openEdit = (client: Client) => {
-    setEditingClient(client)
-    setDialogOpen(true)
-  }
-
-  const openCreate = () => {
-    setEditingClient(null)
-    setDialogOpen(true)
   }
 
   return (
-    <div>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <Building2 className="w-6 h-6 text-brand-primary" />
-          <h1 className="text-2xl font-bold">לקוחות</h1>
-          {clients && (
-            <Badge variant="secondary" className="text-xs">
-              {clients.filter((c) => c.is_active).length} פעילים
-            </Badge>
-          )}
-        </div>
-        {isAdmin && (
-          <Button
-            onClick={openCreate}
-            className="bg-brand-primary hover:bg-brand-primary-light text-white gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            לקוח חדש
-          </Button>
+    <div className="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <Building2 className="h-6 w-6 text-brand-primary" />
+        <h1 className="text-2xl font-extrabold">לקוחות</h1>
+        {clients && (
+          <Badge variant="secondary" className="text-xs">
+            {clients.filter((c) => c.is_active).length} פעילים
+          </Badge>
         )}
+        <div className="mr-auto flex items-center gap-2">
+          <div className="relative">
+            <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="חיפוש..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9 w-56 pr-9 text-sm"
+            />
+          </div>
+          <Button onClick={() => { setEditingClient(null); setDialogOpen(true) }} className="gap-2">
+            <Plus className="h-4 w-4" /> לקוח חדש
+          </Button>
+        </div>
       </div>
 
-      {/* Search */}
-      <div className="relative mb-4 max-w-sm">
-        <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          placeholder="חיפוש לקוח..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pr-9"
-        />
-      </div>
-
-      {/* Table */}
-      <div className="bg-card rounded-lg border border-border overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/50">
-              <TableHead className="text-right font-semibold">שם הלקוח</TableHead>
-              <TableHead className="text-right font-semibold">איש קשר</TableHead>
-              <TableHead className="text-right font-semibold">אימייל</TableHead>
-              <TableHead className="text-right font-semibold">טלפון</TableHead>
-              <TableHead className="text-right font-semibold">סטטוס</TableHead>
-              {isAdmin && (
-                <TableHead className="text-right font-semibold w-12"></TableHead>
-              )}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-24" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-40" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-24" /></TableCell>
-                  <TableCell><Skeleton className="h-4 w-16" /></TableCell>
-                  {isAdmin && <TableCell><Skeleton className="h-4 w-8" /></TableCell>}
-                </TableRow>
-              ))
-            ) : filtered.length === 0 ? (
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <Table dir="rtl">
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={isAdmin ? 6 : 5} className="text-center py-8 text-muted-foreground">
-                  {search ? 'לא נמצאו לקוחות' : 'אין לקוחות. הוסף לקוח חדש כדי להתחיל.'}
-                </TableCell>
+                <TableHead className="text-right">שם</TableHead>
+                <TableHead className="text-right">איש קשר</TableHead>
+                <TableHead className="text-right">יצירת קשר</TableHead>
+                <TableHead className="text-center">משימות פתוחות</TableHead>
+                <TableHead className="text-center">סטטוס</TableHead>
+                <TableHead className="w-10" />
               </TableRow>
-            ) : (
-              filtered.map((client) => (
-                <TableRow
-                  key={client.id}
-                  className="hover:bg-muted/30 cursor-pointer"
-                  onClick={() => isAdmin && openEdit(client)}
-                >
+            </TableHeader>
+            <TableBody>
+              {filtered.map((client) => (
+                <TableRow key={client.id} className={!client.is_active ? 'opacity-50' : undefined}>
                   <TableCell className="font-medium">{client.name}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {client.contact_name || '—'}
-                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{client.contact_name ?? '—'}</TableCell>
                   <TableCell>
-                    {client.contact_email ? (
-                      <span className="flex items-center gap-1 text-sm text-muted-foreground" dir="ltr">
-                        <Mail className="w-3 h-3" />
-                        {client.contact_email}
-                      </span>
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                      {client.contact_email && (
+                        <a href={`mailto:${client.contact_email}`} className="flex items-center gap-1 hover:text-foreground" dir="ltr">
+                          <Mail className="h-3 w-3" />{client.contact_email}
+                        </a>
+                      )}
+                      {client.contact_phone && (
+                        <span className="flex items-center gap-1" dir="ltr">
+                          <Phone className="h-3 w-3" />{client.contact_phone}
+                        </span>
+                      )}
+                      {!client.contact_email && !client.contact_phone && '—'}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {(taskCounts?.get(client.id) ?? 0) > 0 ? (
+                      <Badge variant="secondary">{taskCounts?.get(client.id)}</Badge>
                     ) : (
-                      '—'
+                      <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell>
-                    {client.contact_phone ? (
-                      <span className="flex items-center gap-1 text-sm text-muted-foreground" dir="ltr">
-                        <Phone className="w-3 h-3" />
-                        {client.contact_phone}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={client.is_active ? 'default' : 'secondary'} className={client.is_active ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-gray-100 text-gray-500'}>
+                  <TableCell className="text-center">
+                    <Badge variant={client.is_active ? 'default' : 'secondary'} className={client.is_active ? 'bg-brand-success hover:bg-brand-success' : ''}>
                       {client.is_active ? 'פעיל' : 'מושבת'}
                     </Badge>
                   </TableCell>
-                  {isAdmin && (
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu dir="rtl">
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                            <MoreHorizontal className="w-4 h-4" />
-                          </Button>
+                  <TableCell>
+                    {isAdmin && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={<Button variant="ghost" size="icon" className="h-8 w-8" />}
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start">
-                          <DropdownMenuItem onClick={() => openEdit(client)}>
+                          <DropdownMenuItem onClick={() => { setEditingClient(client); setDialogOpen(true) }}>
                             עריכה
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleToggleActive(client)}>
+                          <DropdownMenuItem onClick={() => update.mutate({ id: client.id, is_active: !client.is_active })}>
                             {client.is_active ? 'השבתה' : 'הפעלה'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-destructive focus:text-destructive"
+                            onClick={async () => {
+                              try {
+                                await remove.mutateAsync(client.id)
+                                toast.success('הלקוח נמחק')
+                              } catch {
+                                toast.error('מחיקה נכשלה')
+                              }
+                            }}
+                          >
+                            מחיקה
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
-                    </TableCell>
-                  )}
+                    )}
+                  </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              ))}
+              {filtered.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
+                    {search ? 'לא נמצאו לקוחות תואמים' : 'עדיין אין לקוחות — הוסיפו את הראשון'}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
-      {/* Form Dialog */}
       <ClientFormDialog
         open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open)
-          if (!open) setEditingClient(null)
-        }}
+        onOpenChange={(o) => { setDialogOpen(o); if (!o) setEditingClient(null) }}
         client={editingClient}
-        onSubmit={editingClient ? handleUpdate : handleCreate}
-        isLoading={createClient.isPending || updateClient.isPending}
+        onSubmit={handleSubmit}
+        isLoading={create.isPending || update.isPending}
       />
     </div>
   )
