@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   closestCorners,
   useSensor,
@@ -10,7 +11,12 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ChevronDown, ChevronLeft, GripVertical, MessageSquareText, Plus, Trash2, Palette, Check } from 'lucide-react'
 import { toast } from 'sonner'
@@ -35,26 +41,11 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { applyFilters, type BoardFilters } from '@/lib/boardFilters'
 import { cn } from '@/lib/utils'
 import type { BoardData, BoardGroup, Client, Priority, Profile, Status, Task } from '@/types'
 
 const GRID = 'grid grid-cols-[28px_minmax(260px,1fr)_90px_150px_130px_110px_100px] items-stretch'
-
-export interface BoardFilters {
-  search: string
-  memberId: string | null
-  statusId: string | null
-  clientId: string | null
-}
-
-export function applyFilters(tasks: Task[], f: BoardFilters): Task[] {
-  return tasks.filter((t) =>
-    (!f.search || t.title.includes(f.search)) &&
-    (!f.memberId || t.assignee_id === f.memberId) &&
-    (!f.statusId || t.status_id === f.statusId) &&
-    (!f.clientId || t.client_id === f.clientId)
-  )
-}
 
 function useCollapsed(boardId: string) {
   const key = `ut-collapsed:${boardId}`
@@ -118,7 +109,10 @@ export default function TableView({
   }
 
   /* ── drag & drop ── */
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
   const [active, setActive] = useState<{ type: 'task' | 'group'; id: string } | null>(null)
 
   const onDragStart = (e: DragStartEvent) => {

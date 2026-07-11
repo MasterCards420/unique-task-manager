@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Plus, Settings, Star, Trash2, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
@@ -69,6 +69,14 @@ function ProfileTab() {
   const updateMember = useUpdateMember()
   const [name, setName] = useState(profile?.full_name ?? '')
   const [color, setColor] = useState(profile?.color ?? GROUP_COLORS[0])
+
+  // Profile loads async — sync form state once it arrives.
+  useEffect(() => {
+    if (profile) {
+      setName(profile.full_name)
+      setColor(profile.color)
+    }
+  }, [profile?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [pw1, setPw1] = useState('')
   const [pw2, setPw2] = useState('')
   const [savingPw, setSavingPw] = useState(false)
@@ -312,7 +320,9 @@ function AutomationsTab() {
           אוטומציות
         </h2>
         <Select value={effectiveBoardId ?? ''} onValueChange={(v) => setBoardId(v ?? undefined)}>
-          <SelectTrigger className="h-9 w-56 text-sm"><SelectValue placeholder="בחרו לוח" /></SelectTrigger>
+          <SelectTrigger className="h-9 w-56 text-sm">
+            <SelectValue>{boards.find((b) => b.id === effectiveBoardId)?.name ?? 'בחרו לוח'}</SelectValue>
+          </SelectTrigger>
           <SelectContent>
             {boards.map((b) => (
               <SelectItem key={b.id} value={b.id}>
@@ -398,7 +408,9 @@ function BoardAutomations({ boardId }: { boardId: string }) {
       <div className="mt-5 flex flex-wrap items-center gap-2 rounded-lg bg-secondary/60 p-3 text-sm">
         <span>כשהסטטוס הופך ל־</span>
         <Select value={whenStatus} onValueChange={(v) => setWhenStatus(v ?? '')}>
-          <SelectTrigger className="h-8 w-36 bg-card text-sm"><SelectValue placeholder="סטטוס" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-36 bg-card text-sm">
+            <SelectValue>{statuses.find((s) => s.id === whenStatus)?.name ?? 'סטטוס'}</SelectValue>
+          </SelectTrigger>
           <SelectContent>
             {statuses.map((s) => (
               <SelectItem key={s.id} value={s.id}>
@@ -412,7 +424,9 @@ function BoardAutomations({ boardId }: { boardId: string }) {
         </Select>
         <span>←</span>
         <Select value={action} onValueChange={(v) => { if (v) { setAction(v as AutomationAction); setTarget('') } }}>
-          <SelectTrigger className="h-8 w-40 bg-card text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-40 bg-card text-sm">
+            <SelectValue>{ACTION_LABELS[action]}</SelectValue>
+          </SelectTrigger>
           <SelectContent>
             {(Object.keys(ACTION_LABELS) as AutomationAction[]).map((a) => (
               <SelectItem key={a} value={a}>{ACTION_LABELS[a]}</SelectItem>
@@ -421,7 +435,9 @@ function BoardAutomations({ boardId }: { boardId: string }) {
         </Select>
         {action === 'move_to_group' && (
           <Select value={target} onValueChange={(v) => setTarget(v ?? '')}>
-            <SelectTrigger className="h-8 w-36 bg-card text-sm"><SelectValue placeholder="קבוצה" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-36 bg-card text-sm">
+              <SelectValue>{groups.find((g) => g.id === target)?.name ?? 'קבוצה'}</SelectValue>
+            </SelectTrigger>
             <SelectContent>
               {groups.map((g) => (
                 <SelectItem key={g.id} value={g.id}>
@@ -436,7 +452,9 @@ function BoardAutomations({ boardId }: { boardId: string }) {
         )}
         {action === 'notify' && (
           <Select value={target} onValueChange={(v) => setTarget(v ?? '')}>
-            <SelectTrigger className="h-8 w-36 bg-card text-sm"><SelectValue placeholder="חבר צוות" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-36 bg-card text-sm">
+              <SelectValue>{members.find((m) => m.id === target)?.full_name ?? 'חבר צוות'}</SelectValue>
+            </SelectTrigger>
             <SelectContent>
               {members.map((m) => (
                 <SelectItem key={m.id} value={m.id}>{m.full_name}</SelectItem>

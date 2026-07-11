@@ -18,7 +18,7 @@ import { useStatuses, usePriorities } from '@/hooks/useLabels'
 import { useActiveMembers } from '@/hooks/useTeam'
 import { useClients } from '@/hooks/useClients'
 import UserAvatar from '@/components/common/UserAvatar'
-import { applyFilters, type BoardFilters } from './TableView'
+import { applyFilters, type BoardFilters } from '@/lib/boardFilters'
 import { cn } from '@/lib/utils'
 import type { BoardData, Status, Task } from '@/types'
 

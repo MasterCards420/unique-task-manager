@@ -135,9 +135,9 @@ export default function TeamPage() {
                   <TableCell className="text-sm text-muted-foreground" dir="ltr">{m.email}</TableCell>
                   <TableCell className="text-center">
                     {isAdmin && m.id !== user?.id ? (
-                      <Select value={m.role} onValueChange={(v) => setRole(m, v as UserRole)}>
+                      <Select value={m.role} onValueChange={(v) => v && setRole(m, v as UserRole)}>
                         <SelectTrigger className="mx-auto h-8 w-28 text-xs">
-                          <SelectValue />
+                          <SelectValue>{m.role === 'admin' ? 'אדמין' : 'חבר צוות'}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="member">חבר צוות</SelectItem>

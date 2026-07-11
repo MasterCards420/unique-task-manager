@@ -6,8 +6,9 @@ import { useStatuses } from '@/hooks/useLabels'
 import { useActiveMembers } from '@/hooks/useTeam'
 import { useClients } from '@/hooks/useClients'
 import { useBoardMutations } from '@/hooks/useBoards'
-import TableView, { type BoardFilters } from '@/components/board/TableView'
+import TableView from '@/components/board/TableView'
 import KanbanView from '@/components/board/KanbanView'
+import { EMPTY_FILTERS, type BoardFilters } from '@/lib/boardFilters'
 import TaskPanel from '@/components/board/TaskPanel'
 import UserAvatar from '@/components/common/UserAvatar'
 import { Input } from '@/components/ui/input'
@@ -18,8 +19,6 @@ import {
 import { cn } from '@/lib/utils'
 
 type ViewMode = 'table' | 'kanban'
-
-const EMPTY_FILTERS: BoardFilters = { search: '', memberId: null, statusId: null, clientId: null }
 
 export default function BoardPage() {
   const { boardId } = useParams()
@@ -170,7 +169,11 @@ export default function BoardPage() {
           value={filters.statusId ?? 'all'}
           onValueChange={(v) => setFilters((f) => ({ ...f, statusId: v === 'all' ? null : v }))}
         >
-          <SelectTrigger className="h-8 w-36 text-sm"><SelectValue placeholder="סטטוס" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-36 text-sm">
+            <SelectValue>
+              {filters.statusId ? statuses.find((s) => s.id === filters.statusId)?.name : 'כל הסטטוסים'}
+            </SelectValue>
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">כל הסטטוסים</SelectItem>
             {statuses.map((s) => (
@@ -187,7 +190,11 @@ export default function BoardPage() {
           value={filters.clientId ?? 'all'}
           onValueChange={(v) => setFilters((f) => ({ ...f, clientId: v === 'all' ? null : v }))}
         >
-          <SelectTrigger className="h-8 w-40 text-sm"><SelectValue placeholder="לקוח" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-40 text-sm">
+            <SelectValue>
+              {filters.clientId ? clients.find((c) => c.id === filters.clientId)?.name : 'כל הלקוחות'}
+            </SelectValue>
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">כל הלקוחות</SelectItem>
             {clients.map((c) => (
